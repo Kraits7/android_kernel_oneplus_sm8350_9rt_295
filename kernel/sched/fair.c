@@ -110,9 +110,9 @@ static unsigned int normalized_sysctl_sched_latency	= 6000000ULL;
  * factor. A shorter slice pulls the virtual deadline in, so pick_eevdf()
  * prefers them over background work on wakeup. 1 disables the behaviour.
  */
-unsigned int sysctl_sched_ux_slice_divisor		= 1;
+unsigned int sysctl_sched_ux_slice_divisor		= 4;
 
-unsigned int sysctl_sched_base_slice			= 750000ULL;
+unsigned int sysctl_sched_base_slice			= 1500000ULL;
 
 /*
  * The initial- and re-scaling of tunables is configurable
@@ -4583,11 +4583,7 @@ place_entity(struct cfs_rq *cfs_rq, struct sched_entity *se, int flags)
 			goto out_deadline;
 		} else if (task_rtg_high_prio(task_of(se)) ||
 				walt_procfs_low_latency_task(task_of(se))) {
-			unsigned long thresh = sysctl_sched_latency;
-
-			if (sched_feat(GENTLE_FAIR_SLEEPERS))
-				thresh >>= 1;
-			se->vruntime -= calc_delta_fair(thresh, se);
+			se->vruntime -= calc_delta_fair(sysctl_sched_latency, se);
 			goto out_deadline;
 		}
 	}
@@ -7045,13 +7041,11 @@ static void walt_get_indicies(struct task_struct *p, int *order_index,
 	}
 
 	*order_index = i;
-
+	
 #ifdef CONFIG_OPLUS_FEATURE_ABNORMAL_FLAG
-	if (!test_task_ux(p)) {
-		if (check_abnormal_freq(p) && check_abnormal_task_util(p) && check_abnormal_cpu_util())
-			*order_index = 0;
-	}
+	/* disabled for performance */
 #endif
+
 
 #ifdef CONFIG_OPLUS_FEATURE_TPD
 	if ((is_st_tpd_enable() && is_st_tpd_task(p)) ||
@@ -7783,17 +7777,7 @@ unlock:
 	 * Pick the prev CPU, if best energy CPU can't saves at least 6% of
 	 * the energy used by prev_cpu (or ~3% for UX tasks).
 	 */
-	if (!(idle_cpu(best_energy_cpu) &&
-	    idle_get_state_idx(cpu_rq(best_energy_cpu)) <= 0) &&
-	    (prev_delta != ULONG_MAX) && (best_energy_cpu != prev_cpu)  &&
-#if defined(OPLUS_FEATURE_SCHED_ASSIST) && defined(CONFIG_OPLUS_FEATURE_SCHED_ASSIST)
-	    ((test_task_ux(p) ? ((prev_delta - best_delta) <= prev_delta >> 5)
-			       : ((prev_delta - best_delta) <= prev_delta >> 4))) &&
-#else
-	    ((prev_delta - best_delta) <= prev_delta >> 4) &&
-#endif
-	    (capacity_orig_of(prev_cpu) <= capacity_orig_of(start_cpu)))
-		best_energy_cpu = prev_cpu;
+	/* disabled prev_cpu fallback */
 
 done:
 #ifdef CONFIG_OPLUS_FEATURE_FRAME_BOOST
@@ -9577,10 +9561,7 @@ static void update_cpu_capacity(struct sched_domain *sd, int cpu)
 
 	capacity = min(capacity, thermal_cap(cpu));
 #if IS_ENABLED(CONFIG_OPLUS_FEATURE_VT_CAP)
-	if (eas_opt_enable && cluster_id >= 0 && cluster_id < OPLUS_CLUSTERS)
-		cpu_rq(cpu)->cpu_capacity_orig = mult_frac(capacity, oplus_cap_multiple[cluster_id], 100);
-	else
-		cpu_rq(cpu)->cpu_capacity_orig = capacity;
+	cpu_rq(cpu)->cpu_capacity_orig = capacity;
 	real_cpu_cap[cpu] = capacity;
 #else
 	cpu_rq(cpu)->cpu_capacity_orig = capacity;
