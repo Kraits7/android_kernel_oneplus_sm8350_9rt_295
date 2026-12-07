@@ -503,37 +503,19 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
 		else
 			freq = cpu_hw_rate / 1000;
 
-c->table[i].frequency = freq;
+		c->table[i].frequency = freq;
 		dev_dbg(dev, "index=%d freq=%d, core_count %d\n",
 				i, c->table[i].frequency, core_count);
 
 		if (core_count != max_cores)
 			c->table[i].flags  = CPUFREQ_BOOST_FREQ;
 
-		/* OC (888+): boost Prime cluster (CPU7) top step to 2995200 kHz */
-		if (src && i > 0 && cpumask_first(&c->related_cpus) == 7 &&
-		    prev_freq == freq && prev_cc == core_count) {
-			u32 oc_freq = DIV_ROUND_CLOSEST_ULL((u64)xo_rate * 156, 1000);
-
-			if (oc_freq > prev_freq) {
-				freq = oc_freq;
-				c->table[i].frequency = freq;
-				pr_info("qcom-cpufreq-hw: Prime OC -> %u kHz (lval=156)\n", freq);
-			}
-		}
-
 		/*
-- Two of the same frequencies with the same core counts means
-- end of table.
+		 * Two of the same frequencies with the same core counts means
+		 * end of table.
 		 */
 		if (i > 0 && prev_freq == freq && prev_cc == core_count)
 			break;
-
-		prev_cc = core_count;
-		prev_freq = freq;
-
-		if (cpu_dev)
-			dev_pm_opp_add(cpu_dev, freq * 1000, volt);
 
 		prev_cc = core_count;
 		prev_freq = freq;
